@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Mario — Browser Edition</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(180deg, #0b1020 0%, #18224a 55%, #0b1020 100%);
+    color: #f2f5ff; min-height: 100dvh;
+    padding: calc(10px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom));
+  }
+  #wrap { max-width: 960px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; justify-content: space-between; }
+  h1 { font-size: clamp(20px, 4vw, 30px); margin: 2px 0 6px; letter-spacing: .5px; }
+  #hud { display: flex; flex-wrap: wrap; gap: 4px 14px; font-variant-numeric: tabular-nums; font-weight: 700; font-size: clamp(13px, 2.6vw, 17px); }
+  #hud .lbl { color: #9fb4ff; font-weight: 600; margin-right: 4px; }
+  #msg { width: 100%; min-height: 1.2em; color: #ffe27a; font-weight: 600; font-size: clamp(13px, 2.6vw, 16px); margin: 2px 0 8px; }
+  #stage { position: relative; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 34px rgba(0,0,0,.55); background: #5c94fc; }
+  canvas { display: block; width: 100%; height: auto; touch-action: none; }
+  #overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(5, 8, 22, .72); padding: 20px;
+  }
+  #overlay[hidden] { display: none; }
+  #overlayText { font-size: clamp(20px, 5vw, 36px); font-weight: 800; line-height: 1.25; }
+  /* ---------- touch controls ---------- */
+  #touchControls {
+    display: none; justify-content: space-between; align-items: center;
+    gap: 12px; margin-top: 12px; user-select: none; -webkit-user-select: none;
+  }
+  @media (pointer: coarse), (max-width: 900px) { #touchControls { display: flex; } }
+  #wrap.force-touch #touchControls { display: flex; }
+  #wrap.hide-touch #touchControls { display: none !important; }
+  #touchControls .cluster { display: flex; gap: 12px; align-items: center; }
+  .pad {
+    width: 76px; height: 76px; border-radius: 50%; border: 3px solid rgba(255,255,255,.55);
+    background: rgba(255,255,255,.14); color: #fff; font-size: 30px; line-height: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    touch-action: none; cursor: pointer; backdrop-filter: blur(2px);
+  }
+  .pad small { font-size: 10px; font-weight: 800; letter-spacing: 1px; }
+  .pad.jump { width: 92px; height: 92px; background: rgba(230, 57, 53, .38); border-color: rgba(255,180,170,.8); font-size: 36px; }
+  .pad.active { background: rgba(255,255,255,.42); transform: scale(.94); }
+  .pad.jump.active { background: rgba(255, 90, 80, .75); }
+  /* ---------- toolbar ---------- */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .toolbar button {
+    flex: 1 1 auto; min-height: 44px; padding: 9px 12px; border-radius: 10px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.10); color: #fff;
+    font-size: 14px; font-weight: 700;
+  }
+  .toolbar button:active { background: rgba(255,255,255,.28); }
+  .toolbar button.on { background: #2e6bff; border-color: #7fa6ff; }
+  .diffRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  .diffRow label { font-weight: 800; font-size: 15px; }
+  #difficulty, #levelSelect, #sizeSelect {
+    flex: 1 1 170px; min-height: 46px; border-radius: 10px; padding: 0 10px;
+    background: #1b274f; color: #fff; border: 1px solid rgba(255,255,255,.3);
+    font-size: 15px; font-weight: 700;
+  }
+  #diffDesc { flex-basis: 100%; margin: 0; color: #aab8e8; font-size: 13px; line-height: 1.45; }
+  .hint { color: #aab8e8; font-size: 13px; line-height: 1.5; margin: 10px 2px 0; }
+  .hint b { color: #dbe4ff; }
+  @media (orientation: portrait) {
+    #stage { display: flex; justify-content: center; }
+    canvas { width: auto; height: 54dvh; max-width: 100%; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    h1 { display: none; } #msg { margin-bottom: 4px; }
+    .pad { width: 64px; height: 64px; } .pad.jump { width: 78px; height: 78px; }
+  }
+</style>
+</head>
+<body>
+<main id="wrap">
+  <header>
+    <h1>🍄 Mario</h1>
+    <div id="hud">
+      <span><span class="lbl">SCORE</span><span id="hudScore">000000</span></span>
+      <span><span class="lbl">COINS</span><span id="hudCoins">0</span></span>
+      <span><span class="lbl">LIVES</span><span id="hudLives">3</span></span>
+      <span><span class="lbl">SIZE</span><span id="hudSize">small</span></span>
+      <span><span class="lbl">MODE</span><span id="hudDiff">Medium</span></span>
+      <span><span class="lbl">LEVEL</span><span id="hudLevel">1</span></span>
+      <span><span class="lbl">MAP</span><span id="hudMap">Medium</span></span>
+    </div>
+    <div id="msg">Reach the flag!</div>
+  </header>
+
+  <div id="stage">
+    <canvas id="game" width="1040" height="720"></canvas>
+    <div id="overlay" hidden>
+      <div id="overlayText"></div>
+      <button id="overlayBtn" class="pad" style="width:auto;height:auto;border-radius:12px;padding:12px 26px;font-size:18px;">↻ Play again</button>
+    </div>
+  </div>
+
+  <!-- Mobile gameplay buttons: multi-touch, hold to keep moving / higher jump -->
+  <div id="touchControls" aria-label="Touch controls">
+    <div class="cluster">
+      <button id="btnLeft"  class="pad" aria-label="Move left">◀</button>
+      <button id="btnRight" class="pad" aria-label="Move right">▶</button>
+    </div>
+    <div class="cluster">
+      <button id="btnJump" class="pad jump" aria-label="Jump (hold for higher jump)">⬆<small>JUMP</small></button>
+    </div>
+  </div>
+
+  <div class="diffRow">
+    <label for="difficulty">🎚 Difficulty</label>
+    <select id="difficulty" aria-label="Difficulty">
+      <option value="peaceful">🌸 Peaceful</option>
+      <option value="easy">🙂 Easy</option>
+      <option value="medium" selected>⚔️ Medium</option>
+      <option value="hard">👹 Hard</option>
+      <option value="hardcore">💀 Hardcore</option>
+      <option value="impossible">☠️ Impossible</option>
+    </select>
+    <p id="diffDesc"></p>
+  </div>
+
+  <div class="diffRow">
+    <label for="levelSelect">🌍 Level</label>
+    <select id="levelSelect" aria-label="Level">
+      <option value="1">1 · Green Hills</option>
+      <option value="2">2 · Sunset Dunes</option>
+      <option value="3">3 · Midnight Peaks</option>
+      <option value="4">4 · Ember Wastes</option>
+      <option value="5">5 · Frostbite Ridge</option>
+    </select>
+    <p id="levelDesc"></p>
+  </div>
+
+  <div class="diffRow">
+    <label for="sizeSelect">🗺️ Map size</label>
+    <select id="sizeSelect" aria-label="Map size">
+      <option value="mini">🏃 Mini</option>
+      <option value="small">🌱 Small</option>
+      <option value="medium" selected>🗺️ Medium</option>
+      <option value="large">🏔️ Large</option>
+      <option value="huge">🌋 Huge</option>
+      <option value="neverending">♾️ Neverending</option>
+    </select>
+    <p id="sizeDesc"></p>
+  </div>
+
+  <div class="toolbar">
+    <button id="btnRestart">↻ Restart</button>
+    <button id="btnPause">⏸ Pause</button>
+    <button id="btnDemo">🤖 Bot demo</button>
+    <button id="btnTouch">🎮 Touch controls</button>
+    <button id="btnFullscreen">⛶ Fullscreen</button>
+  </div>
+
+  <p class="hint"><b>Keyboard:</b> A/D or ←/→ move · W/↑/Space jump (hold = higher) ·
+     R restart · P pause<br>
+     <b>Touch:</b> hold ◀ ▶ to move, hold ⬆ JUMP to jump higher. Stomp enemies,
+     hit <b>?</b> blocks, grab 🍄 to smash bricks, reach the <b>flag</b>. Mind the lava and spikes!</p>
+</main>
+
+<script>
+"use strict";
+/* Browser port of mario_terminal.py (30Hz physics, level extended 120 -> 150 tiles).
+   Core Game/botInput are DOM-free so they can be unit-tested under Node. */
+const W = 150, H = 18, FPS = 30; // map extended from the terminal game's 120 tiles
+const SOLID = new Set(["#", "X"]);
+const key2 = (x, y) => x + "," + y;
+
+function buildLevel() {
+  const g = Array.from({ length: H }, () => Array(W).fill(" "));
+  const set = (x, y, c) => { if (x >= 0 && x < W && y >= 0 && y < H) g[y][x] = c; };
+  const span = (x1, x2, y, c) => { for (let x = x1; x <= x2; x++) set(x, y, c); };
+  for (const y of [16, 17]) span(0, W - 1, y, "#");
+  for (const [a, b] of [[28, 33], [58, 64], [88, 92]])
+    for (let x = a; x <= b; x++) { set(x, 16, "~"); set(x, 17, "~"); }
+  span(10, 14, 13, "-");
+  span(18, 22, 12, "X"); set(20, 12, "?");
+  set(24, 10, "?"); set(25, 10, "X"); set(26, 10, "?");
+  span(36, 41, 12, "-");
+  span(45, 49, 11, "X"); set(47, 11, "?");
+  span(52, 56, 9, "-");
+  span(66, 70, 13, "-"); set(68, 13, "?");
+  span(74, 78, 10, "X"); set(76, 10, "?");
+  span(95, 100, 12, "-"); set(97, 12, "?");
+  set(6, 12, "?");
+  for (const x of [43, 44]) for (const y of [14, 15]) set(x, y, "#");
+  set(43, 13, "#"); set(44, 13, "#");
+  set(55, 15, "^"); set(86, 15, "^");
+  for (const x of [70, 71, 72]) set(x, 15, "v");
+  set(50, 15, "C"); set(80, 15, "C");
+  // --- extension segment x108-149 (second half of the bigger map) ---
+  span(108, 112, 12, "-"); set(110, 12, "?");
+  set(114, 15, "C");                       // checkpoint before the new spring
+  set(117, 15, "^");                       // spring over the new lava pit
+  for (let x = 120; x <= 125; x++) { set(x, 16, "~"); set(x, 17, "~"); }
+  span(121, 125, 9, "-");                  // one-way platform over the pit
+  span(128, 132, 11, "X"); set(130, 11, "?");
+  for (const x of [133, 134]) for (const y of [13, 14, 15]) set(x, y, "#"); // pipe
+  for (const x of [137, 138, 139]) set(x, 15, "v");
+  set(141, 15, "C");                       // checkpoint before the flag run
+  set(146, 15, "F"); set(146, 14, "F"); set(146, 13, "F"); set(146, 12, "F"); // flagpole (touch to win)
+  set(147, 12, "F"); set(147, 13, "F"); set(147, 14, "F"); set(147, 15, "F");
+  const coins = new Set();
+  const addCoins = (arr) => arr.forEach(([x, y]) => coins.add(key2(x, y)));
+  addCoins(Array.from({ length: 4 }, (_, i) => [19 + i, 11]));
+  addCoins(Array.from({ length: 6 }, (_, i) => [36 + i, 10]));
+  addCoins(Array.from({ length: 5 }, (_, i) => [66 + i, 12]));
+  addCoins(Array.from({ length: 5 }, (_, i) => [52 + i, 8]));
+  addCoins([[15, 15], [16, 15]]);
+  addCoins([[109, 11], [110, 11], [111, 11]]);
+  addCoins([122, 123, 124, 125].map((x) => [x, 8]));
+  addCoins([[129, 10], [130, 10], [131, 10]]);
+  addCoins([[144, 15], [145, 15]]);
+  return { grid: g, coins };
+}
+
+/* Difficulty table. Medium = the original balanced run (bot-winnable). */
+const DIFFICULTIES = {
+  peaceful:   { label: "Peaceful",   lives: Infinity, enemySpeed: 0.45, enemyDamage: false, lavaLethal: false, spikesLethal: false,
+                checkpoints: true,  hitKills: false, extraEnemies: 0, enemyLimit: 3,        aggroRange: 0, aggroBoost: 1,
+                scoreMul: 0.5, moverSpeed: 0.8, invincible: true,
+                desc: "🌸 Peaceful: you cannot die — lava bounces you back up, enemies/spikes harmless, ∞ lives · score ×0.5" },
+  easy:       { label: "Easy",       lives: 5,        enemySpeed: 0.75, enemyDamage: true,  lavaLethal: true,  spikesLethal: true,
+                checkpoints: true,  hitKills: false, extraEnemies: 0, enemyLimit: Infinity, aggroRange: 0, aggroBoost: 1,
+                scoreMul: 0.75, moverSpeed: 0.85,
+                desc: "🙂 Easy: 5 lives · slower enemies · checkpoints on · score ×0.75" },
+  medium:     { label: "Medium",     lives: 3,        enemySpeed: 1,    enemyDamage: true,  lavaLethal: true,  spikesLethal: true,
+                checkpoints: true,  hitKills: false, extraEnemies: 0, enemyLimit: Infinity, aggroRange: 0, aggroBoost: 1,
+                scoreMul: 1, moverSpeed: 1,
+                desc: "⚔️ Medium: 3 lives · the classic run · score ×1" },
+  hard:       { label: "Hard",       lives: 3,        enemySpeed: 1.25, enemyDamage: true,  lavaLethal: true,  spikesLethal: true,
+                checkpoints: true,  hitKills: true,  extraEnemies: 2, enemyLimit: Infinity, aggroRange: 5, aggroBoost: 1.4,
+                scoreMul: 1.5, moverSpeed: 1.2,
+                desc: "👹 Hard: one hit kills even when BIG · enemies hunt you when close · +2 enemies · score ×1.5" },
+  hardcore:   { label: "Hardcore",   lives: 1,        enemySpeed: 1.55, enemyDamage: true,  lavaLethal: true,  spikesLethal: true,
+                checkpoints: false, hitKills: true,  extraEnemies: 5, enemyLimit: Infinity, aggroRange: 7, aggroBoost: 1.6,
+                scoreMul: 2, moverSpeed: 1.4,
+                desc: "💀 Hardcore: 1 life · no checkpoints · one-hit death · hunters · +5 enemies · score ×2" },
+  impossible: { label: "Impossible", lives: 1,        enemySpeed: 1.7,  enemyDamage: true,  lavaLethal: true,  spikesLethal: true,
+                checkpoints: false, hitKills: true,  extraEnemies: 8, enemyLimit: Infinity, aggroRange: 9, aggroBoost: 1.6,
+                scoreMul: 3, moverSpeed: 1.6,
+                desc: "☠️ Impossible: 1 life · no checkpoints · relentless hunters faster than you · +8 enemies · score ×3. Good luck." },
+};
+const DIFF_KEYS = Object.keys(DIFFICULTIES);
+
+/* Map sizes (width in tiles). Medium/150 = the handcrafted classic layout (Level 1);
+   every other size/level combo uses the seeded segment generator below. */
+const MAP_SIZES = {
+  mini:       { label: "Mini",       width: 70,  desc: "🏃 Mini (70 tiles): a quick sprint to the flag" },
+  small:      { label: "Small",      width: 100, desc: "🌱 Small (100 tiles): a short adventure" },
+  medium:     { label: "Medium",     width: 150, desc: "🗺️ Medium (150 tiles): the classic-sized journey" },
+  large:      { label: "Large",      width: 210, desc: "🏔️ Large (210 tiles): a long trek" },
+  huge:       { label: "Huge",       width: 280, desc: "🌋 Huge (280 tiles): the full expedition" },
+  neverending:{ label: "Neverending", width: Infinity, desc: "♾️ Neverending: an endless procedural world — no flag, just distance & score. How far can you get?" },
+};
+const SIZE_KEYS = Object.keys(MAP_SIZES);
+
+/* Levels: theme/palette + generator density. Winning a level unlocks the next. */
+const LEVELS = [
+  { name: "Green Hills",    desc: "Learn the ropes — gentle pits, friendly springs.", theme: { sky1: "#5c94fc", sky2: "#a8d8ff", ground: "#a64b24", grass: "#3da33d", hill: "rgba(46,160,60,.55)", cloud: "rgba(255,255,255,.85)" } },
+  { name: "Sunset Dunes",   desc: "Golden hour: more lava pits and pipes.", theme: { sky1: "#ff8c42", sky2: "#ffd23e", ground: "#c47b32", grass: "#e0a83c", hill: "rgba(180,110,40,.5)", cloud: "rgba(255,240,200,.85)" } },
+  { name: "Midnight Peaks", desc: "Night trek under the stars: spike fields and Koopas about.", theme: { sky1: "#101733", sky2: "#2b3a67", ground: "#5f4a63", grass: "#4fbf9f", hill: "rgba(70,90,150,.55)", cloud: "rgba(200,215,255,.75)", stars: true } },
+  { name: "Ember Wastes",   desc: "The ground itself is hot here. Springs are your friends.", theme: { sky1: "#2b0d12", sky2: "#7a2a12", ground: "#7a3b26", grass: "#ff7a2e", hill: "rgba(150,60,35,.55)", cloud: "rgba(255,180,120,.7)", stars: true } },
+  { name: "Frostbite Ridge", desc: "Icy heights, hunters everywhere. Bring a mushroom.", theme: { sky1: "#7fc4e8", sky2: "#eafcff", ground: "#6fa8bd", grass: "#ffffff", hill: "rgba(180,225,245,.7)", cloud: "rgba(255,255,255,.9)" } },
+];
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* Seeded procedural world for non-classic (size, level) combos + Neverending growth.
+   Segments reuse the proven motifs/dimensions from the handcrafted layout. */
+function generateWorld({ level = 1, sizeKey = "medium", seed = null } = {}) {
+  const endless = sizeKey === "neverending";
+  const width0 = endless ? 200 : MAP_SIZES[sizeKey].width;
+  const grid = Array.from({ length: H }, () => Array(width0).fill(" "));
+  const rng = mulberry32(seed === null ? (level * 1000003 + width0 * 97 + (endless ? 12345 : 0)) : seed);
+  const state = { grid, coins: new Set(), enemies: [], movers: [], width: width0, level, endless,
+                  flagX: null, cursor: 0, nextCheckpoint: 50, lastPattern: "", lastEnemyX: -999 };
+  const set = (x, y, c) => { if (x >= 0 && x < state.width && y >= 0 && y < H) grid[y][x] = c; };
+  const span = (x1, x2, y, c) => { for (let x = x1; x <= x2; x++) set(x, y, c); };
+  const addCoin = (x, y) => { if (x >= 0 && x < state.width) state.coins.add(key2(x, y)); };
+  const coinsRow = (x, y, n) => { for (let i = 0; i < n; i++) addCoin(x + i, y); };
+  for (let x = 0; x < width0; x++) { set(x, 16, "#"); set(x, 17, "#"); }
+
+  const PATTERNS = {
+    bricks12(x) { span(x, x + 4, 12, "X"); set(x + 2, 12, "?"); coinsRow(x, 11, 4); return 9; },
+    oneWay(x)   { span(x, x + 5, 12, "-"); set(x + 2, 12, "?"); coinsRow(x + 1, 10, 4); return 10; },
+    highQ(x)    { set(x + 1, 10, "?"); set(x + 2, 10, "X"); set(x + 3, 10, "?"); coinsRow(x + 1, 12, 3); return 8; },
+    pipe(x)     { for (const cx of [x + 2, x + 3]) for (const y of [13, 14, 15]) set(cx, y, "#"); coinsRow(x + 2, 12, 2); return 9; },
+    blocks11(x) { span(x, x + 4, 11, "X"); set(x + 2, 11, "?"); coinsRow(x, 10, 4); return 9; },
+    spikes(x)   { for (let i = 0; i < 3; i++) set(x + 2 + i, 15, "v"); coinsRow(x + 2, 12, 3); return 9; },
+    pitJump(x)  { for (let i = 0; i < 6; i++) { set(x + 2 + i, 16, "~"); set(x + 2 + i, 17, "~"); } coinsRow(x + 3, 11, 4); return 12; },
+    pitSpring(x){ set(x, 15, "^"); for (let i = 0; i < 6; i++) { set(x + 3 + i, 16, "~"); set(x + 3 + i, 17, "~"); } span(x + 4, x + 8, 9, "-"); coinsRow(x + 5, 8, 4); return 13; },
+    pitMover(x) { for (let i = 0; i < 7; i++) { set(x + 2 + i, 16, "~"); set(x + 2 + i, 17, "~"); } state.movers.push({ x: x + 1, y: 9, x0: x + 1, x1: x + 3, dir: 1, spd: 0.10, w: 5 }); coinsRow(x + 3, 8, 4); return 13; },
+    springHigh(x){ set(x + 1, 15, "^"); span(x + 5, x + 9, 9, "-"); coinsRow(x + 5, 8, 4); return 12; },
+    platformHop(x){ span(x, x + 4, 13, "-"); span(x + 6, x + 10, 10, "-"); coinsRow(x + 6, 9, 4); return 13; },
+  };
+  const base = ["bricks12", "oneWay", "highQ", "pipe", "blocks11", "spikes", "pitJump"];
+  const POOLS = [
+    base,
+    [...base, "pitSpring", "pipe", "pitJump"],
+    [...base, "pitSpring", "pitMover", "springHigh", "spikes"],
+    [...base, "pitSpring", "pitSpring", "pitMover", "spikes", "platformHop"],
+    [...base, "pitSpring", "pitMover", "springHigh", "platformHop", "pitJump", "spikes"],
+  ];
+  const pool = POOLS[Math.min(level, 5) - 1];
+  const DENSITY = [0.35, 0.5, 0.65, 0.8, 0.95][Math.min(level, 5) - 1];
+  const KOOPA = [0, 0.15, 0.25, 0.35, 0.4][Math.min(level, 5) - 1];
+
+  function placeCheckpoint(uptoX) {
+    for (let x = state.nextCheckpoint; x < Math.min(uptoX, state.width - 8); x++) {
+      if (grid[15][x] === " " && grid[16][x] === "#") { set(x, 15, "C"); state.nextCheckpoint = x + 50; return; }
+    }
+  }
+  function maybeEnemy(x) {
+    if (x >= state.width - 6 || grid[15][x] !== " " || grid[16][x] !== "#") return;
+    if (rng() < DENSITY && x - state.lastEnemyX >= 14) { // guardians spaced out: landing room between encounters
+      const koopa = rng() < KOOPA;
+      state.enemies.push({ x, y: 15, vx: koopa ? -0.10 : -0.07, kind: koopa ? "K" : "G" });
+      state.lastEnemyX = x;
+    }
+  }
+  function advance() {
+    let idx = Math.floor(rng() * pool.length);
+    if (pool[idx] === state.lastPattern) idx = (idx + 1) % pool.length; // avoid repeats
+    const name = pool[idx]; state.lastPattern = name;
+    // Guardian spawns at the entrance of the segment it guards (flat patterns only).
+    // Hazard segments get no guardian: an enemy wandering before a pit/spikes
+    // spoofs your jump timing and dumps you into the hazard.
+    if (!["spikes", "pitJump", "pitSpring", "pitMover", "springHigh", "platformHop"].includes(name))
+      maybeEnemy(state.cursor + 1);
+    const len = PATTERNS[name](state.cursor);
+    state.cursor += len + 3 + Math.floor(rng() * 3); // 3-5 tiles of breathing room
+    placeCheckpoint(state.cursor);
+  }
+  function grow(extra = 30) { // Neverending: append columns and keep generating ahead
+    const old = state.width;
+    for (const row of grid) for (let i = 0; i < extra; i++) row.push(" ");
+    state.width += extra;
+    for (let x = old; x < state.width; x++) { set(x, 16, "#"); set(x, 17, "#"); }
+    while (state.cursor + 18 < state.width - 14) advance();
+  }
+  state.grow = grow;
+
+  // fixed opening: lone ? block like the classic, ground coins, taught bricks at x19
+  set(6, 12, "?"); addCoin(15, 15); addCoin(16, 15);
+  PATTERNS.bricks12(19); state.lastPattern = "bricks12";
+  maybeEnemy(19 + 9 + 1);
+  state.cursor = 19 + 9 + 4;
+  while (state.cursor + 18 < state.width - 14) advance();
+
+  if (!endless) {
+    if (state.enemies.length === 0) { // short/maps with unlucky density rolls still get a guardian
+      for (let x = width0 - 25; x > 20; x--) {
+        if (grid[15][x] === " " && grid[16][x] === "#") { state.enemies.push({ x, y: 15, vx: -0.07, kind: "G" }); break; }
+      }
+    }
+    const endX = width0 - 16; // clear flat run-up to the flag
+    for (let x = endX; x < width0; x++) for (let y = 0; y < 16; y++) set(x, y, " ");
+    let placed = false;
+    for (let x = Math.max(state.nextCheckpoint, endX); x < width0 - 6 && !placed; x++) {
+      if (grid[15][x] === " " && grid[16][x] === "#") { set(x, 15, "C"); placed = true; }
+    }
+    if (!placed) set(width0 - 11, 15, "C");
+    addCoin(width0 - 6, 15); addCoin(width0 - 5, 15);
+    state.flagX = width0 - 4;
+    for (let y = 12; y <= 15; y++) { set(state.flagX, y, "F"); set(state.flagX + 1, y, "F"); }
+  }
+  return state;
+}
+
+class Game {
+  constructor(difficulty = "medium", opts = {}) {
+    this.diffKey = DIFFICULTIES[difficulty] ? difficulty : "medium";
+    this.diff = DIFFICULTIES[this.diffKey];
+    this.level = Number.isInteger(opts.level) && opts.level >= 1 && opts.level <= LEVELS.length ? opts.level : 1;
+    this.sizeKey = MAP_SIZES[opts.size] ? opts.size : "medium";
+    this.endless = this.sizeKey === "neverending";
+    this.theme = LEVELS[this.level - 1].theme;
+    this.levelName = LEVELS[this.level - 1].name;
+    this._gen = null;
+    let genEnemies, genMovers, patrol = 7;
+    if (this.level === 1 && this.sizeKey === "medium") {
+      // classic handcrafted layout (unchanged, bot-proven)
+      const lv = buildLevel();
+      this.grid = lv.grid; this.coinSet = lv.coins;
+      this.worldW = W; this.flagX = 146;
+      genEnemies = [
+        { x: 24, y: 15, vx: -0.07, kind: "G" }, { x: 39, y: 15, vx: -0.07, kind: "G" },
+        { x: 62, y: 15, vx: -0.07, kind: "G" }, { x: 102, y: 15, vx: -0.07, kind: "G" },
+        { x: 77, y: 15, vx: -0.10, kind: "K" },
+        { x: 128, y: 15, vx: -0.07, kind: "G" }, { x: 140, y: 15, vx: -0.07, kind: "G" },
+      ];
+      genMovers = [{ x: 30.0, y: 9, x0: 30.0, x1: 36.0, dir: 1, spd: 0.10, w: 5 }];
+      patrol = Infinity; // classic layout keeps its original wide patrols (bot-proven timing)
+    } else {
+      const w = generateWorld({ level: this.level, sizeKey: this.sizeKey, seed: opts.seed });
+      this.grid = w.grid; this.coinSet = w.coins;
+      this.worldW = w.width; this.flagX = w.flagX; this._gen = w;
+      genEnemies = w.enemies; genMovers = w.movers;
+    }
+    this.p = { x: 2, y: 15, vx: 0, vy: 0 }; this.pw = 0.8; this.ph = 0.95;
+    this.pvx = 0; this.pvy = 0; this.grounded = true; this.facingRight = true; // matches mario_terminal.py spawn
+    this.coyote = 0; this.buffer = 0; this.jumpHold = 0; this.springImmune = 0; this.invuln = 0; this.big = false;
+    this.springFx = 0; this.landFx = 0; // animation timers (visual only)
+    const extraPool = [ // added on Hard/Hardcore/Impossible, in this order (skipped if outside this map)
+      { x: 16, y: 15, vx: -0.07, kind: "G" }, { x: 34, y: 15, vx: -0.07, kind: "G" },
+      { x: 52, y: 15, vx: -0.07, kind: "G" }, { x: 57, y: 15, vx: -0.07, kind: "G" },
+      { x: 67, y: 12, vx: -0.07, kind: "G" }, { x: 82, y: 15, vx: -0.07, kind: "G" },
+      { x: 93, y: 15, vx: -0.07, kind: "G" }, { x: 104, y: 15, vx: -0.10, kind: "K" },
+    ].filter((e) => e.x < this.worldW - 8);
+    const limit = this.diff.enemyLimit === Infinity ? undefined : this.diff.enemyLimit;
+    const chosen = genEnemies.slice(0, limit).concat(extraPool.slice(0, this.diff.extraEnemies));
+    this.enemies = chosen.map((e) => ({
+      x: e.x, y: e.y, vx: e.vx, vy: 0, kind: e.kind,
+      dir: Math.sign(e.vx) || -1, speed: Math.abs(e.vx),
+      minX: e.x - patrol, maxX: e.x + patrol, // patrol leash (generated maps): guards its segment instead of migrating
+    }));
+    this.shells = []; this.powers = [];
+    this.movers = genMovers.map((m) => ({ ...m, spd: m.spd * this.diff.moverSpeed }));
+    this.particles = []; this.bumpMap = new Map();
+    this.totalCoins = this.coinSet.size;
+    this.score = 0; this.lives = this.diff.lives; this.deaths = 0; this.coinsGot = 0; this.tick = 0;
+    this.spawn = { x: 2.0, y: 15.0 }; this.win = false; this.over = false;
+    this.msg = this.endless ? "♾️ Neverending — how far can you get?" : "Reach the flag!";
+  }
+  ensureAhead() { // Neverending: grow the world before the player reaches its edge
+    if (!this.endless || !this._gen) return;
+    while (this.worldW - this.p.x < 170) {
+      this._gen.grow(30);
+      this.worldW = this._gen.width;
+      this.totalCoins = this.coinSet.size;
+    }
+  }
+  tile(x, y) {
+    const xi = Math.trunc(x), yi = Math.trunc(y);
+    if (xi < 0 || xi >= this.worldW) return "#";
+    if (yi < 0) return " ";
+    if (yi >= H) return "~";
+    return this.grid[yi][xi];
+  }
+  solidAt(x, y) { const c = this.tile(x, y); return SOLID.has(c) || c === "?" || c === "U"; }
+  rectTiles(x, y, w, h) {
+    const out = [];
+    for (let ty = Math.trunc(y); ty <= Math.trunc(y + h - 1e-9); ty++)
+      for (let tx = Math.trunc(x); tx <= Math.trunc(x + w - 1e-9); tx++)
+        out.push([tx, ty, this.tile(tx, ty)]);
+    return out;
+  }
+  overlapsSolid(x, y, w, h, down = false) {
+    return this.rectTiles(x, y, w, h).filter(([tx, ty, c]) =>
+      SOLID.has(c) || c === "?" || c === "U" || (down && c === "-"));
+  }
+  addScore(n) { this.score += Math.round(n * this.diff.scoreMul); }
+  hurt(why) {
+    if (this.invuln > 0) return false; // brief respawn grace so campers can't chain-kill you
+    if (!this.diff.enemyDamage) return false; // Peaceful
+    if (this.big && !this.diff.hitKills) { this.big = false; this.msg = "Hit! You shrank!"; this.pvy = -0.45; return false; }
+    this.die(why); return true;
+  }
+  die(why, loseLife = true) {
+    if (this.diff.invincible) {
+      // Peaceful: death is impossible, even on purpose. Lava/hazards just bounce
+      // you back up (trampoline-style); only a fall below the world is rescued
+      // to spawn — neither counts as a death, ever.
+      this.invuln = 90;
+      this.burst(this.p.x, this.p.y + this.ph, "#ffb02e", 8);
+      if (this.p.y >= H) { this.p.x = this.spawn.x; this.p.y = this.spawn.y; this.pvy = -0.35; }
+      else this.pvy = -0.65;
+      this.pvx = 0; this.grounded = false;
+      this.msg = "🌸 Peaceful — you can't die! Bounced back up.";
+      return;
+    }
+    this.invuln = 60; // 2s at 30Hz
+    if (loseLife) { this.lives--; this.deaths++; } // Infinity lives stay Infinity (Peaceful)
+    this.big = false; this.pvx = 0; this.pvy = 0;
+    this.p.x = this.spawn.x; this.p.y = this.spawn.y;
+    this.msg = loseLife
+      ? "Ouch! " + why + "  Lives left: " + (this.lives === Infinity ? "∞" : this.lives)
+      : why;
+    this.burst(this.p.x, this.p.y, "#888888", 8);
+    if (this.lives <= 0) this.over = true;
+  }
+  burst(x, y, c, n = 6) {
+    for (let i = 0; i < n; i++)
+      this.particles.push({ x, y, vx: (i - (n - 1) / 2) * 0.08, vy: -0.25 - (i % 3) * 0.08, c, life: 14 });
+  }
+  hitQuestion(tx, ty) {
+    if (this.grid[ty][tx] !== "?") return;
+    this.grid[ty][tx] = "U"; this.bumpMap.set(key2(tx, ty), 8); this.burst(tx, ty - 0.5, "#ffd23e", 5);
+    if (this.tick % 40 < 20 || this.coinsGot < 2) {
+      this.addScore(100); this.coinsGot++; this.msg = "+100  Coin block!  Coins: " + this.coinsGot;
+    } else { this.powers.push({ x: tx, y: ty - 1, vx: 0.09, vy: 0 }); this.msg = "A mushroom appeared!"; }
+  }
+  hitBrick(tx, ty) {
+    if (this.big) { this.grid[ty][tx] = " "; this.addScore(50); this.burst(tx, ty, "#d2691e", 8); this.msg = "Brick smashed! +50"; }
+    else { this.bumpMap.set(key2(tx, ty), 8); this.burst(tx, ty, "#aaaaaa", 4); }
+  }
+  step(inp) {
+    if (this.win || this.over) return;
+    this.tick++;
+    const wasGrounded = this.grounded;
+    this.ensureAhead();
+    let standing = null;
+    for (const m of this.movers) {
+      const old = m.x; m.x += m.dir * m.spd;
+      if (m.x > m.x1) { m.x = m.x1; m.dir = -1; }
+      if (m.x < m.x0) { m.x = m.x0; m.dir = 1; }
+      const dx = m.x - old;
+      if (this.pvy >= 0 && Math.abs((this.p.y + this.ph) - m.y) < 0.35 &&
+          this.p.x + this.pw > m.x && this.p.x < m.x + m.w) { this.p.x += dx; standing = m; }
+    }
+    const d = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    this.pvx = d * 0.28;
+    if (d) this.facingRight = d > 0;
+    if (inp.jumpPressed) this.buffer = 6; else if (this.buffer > 0) this.buffer--;
+    if (this.grounded || standing) this.coyote = 6; else if (this.coyote > 0) this.coyote--;
+    if (this.buffer > 0 && this.pvy > -0.55 && (this.grounded || this.coyote > 0 || standing)) {
+      this.pvy = -0.47; this.grounded = false; this.coyote = 0; this.buffer = 0; this.jumpHold = 14;
+      this.burst(this.p.x, this.p.y + this.ph, "#ffffff", 3);
+    }
+    if (this.invuln > 0) this.invuln--;
+    if (this.springImmune > 0) this.springImmune--;
+    else if (!inp.jump && this.pvy < -0.20) this.pvy = -0.20;
+    this.pvy = Math.min(0.60, this.pvy + 0.031);
+    for (let i = 0; i < 4; i++) {
+      const nx = this.p.x + this.pvx / 4;
+      if (this.overlapsSolid(nx, this.p.y, this.pw, this.ph).length) { this.pvx = 0; break; }
+      this.p.x = nx;
+    }
+    this.p.x = Math.max(0, Math.min(this.worldW - this.pw, this.p.x));
+    const prevBottom = this.p.y + this.ph; this.grounded = false;
+    let landed = false;
+    for (let i = 0; i < 6; i++) {
+      const ny = this.p.y + this.pvy / 6;
+      let hits = this.overlapsSolid(this.p.x, ny, this.pw, this.ph, this.pvy >= 0);
+      hits = hits.filter((h) => !(h[2] === "-" && !(prevBottom <= h[1] + 0.35 && this.pvy >= 0)));
+      if (hits.length) {
+        if (this.pvy < 0) {
+          for (const [tx, ty, c] of hits) { if (c === "?") this.hitQuestion(tx, ty); else if (c === "X") this.hitBrick(tx, ty); }
+          this.p.y = Math.max(this.p.y, hits[0][1] + 1); this.pvy = 0;
+        } else {
+          const tops = hits.map((h) => h[1]); this.p.y = Math.min(...tops) - this.ph; this.pvy = 0; this.grounded = true; landed = true;
+        }
+        break;
+      }
+      // moving platform landing
+      if (this.pvy >= 0) {
+        const m = this.movers.find((mm) => prevBottom <= mm.y + 0.35 && ny + this.ph >= mm.y &&
+          this.p.x + this.pw > mm.x && this.p.x < mm.x + mm.w);
+        if (m) { this.p.y = m.y - this.ph; this.pvy = 0; this.grounded = true; landed = true; break; }
+      }
+      this.p.y = ny;
+    }
+    if (!landed && standing && this.pvy >= 0) this.grounded = true;
+    if (this.grounded && !wasGrounded) this.landFx = 6; // landing squash animation trigger
+    this.interactions(); if (this.win || this.over) return;
+    this.stepEnemies(); this.stepPowers(); this.stepParticles();
+  }
+  interactions() {
+    const px = this.p.x, py = this.p.y;
+    for (const k of [...this.coinSet]) {
+      const [cx, cy] = k.split(",").map(Number);
+      if (Math.abs(px - cx) < 0.9 && Math.abs(py - cy) < 1.2) {
+        this.coinSet.delete(k); this.addScore(100); this.coinsGot++; this.burst(cx, cy, "#ffd23e", 4);
+      }
+    }
+    const tiles = new Set();
+    for (const ty of [Math.trunc(py), Math.trunc(py + this.ph)])
+      for (const tx of [Math.trunc(px), Math.trunc(px + this.pw)]) tiles.add(key2(tx, ty));
+    for (const k of [...tiles].sort()) {
+      const [tx, ty] = k.split(",").map(Number);
+      const c = this.tile(tx, ty);
+      if (c === "^" && this.pvy >= 0) {
+        this.pvy = -0.78; this.springImmune = 40; this.grounded = false; this.coyote = 0; this.buffer = 0;
+        this.burst(tx, ty, "#ff4de1", 4); this.msg = "BOING! Spring!"; this.springFx = 12;
+      } else if (c === "~" && ty >= Math.trunc(py + this.ph)) {
+        if (this.diff.lavaLethal) this.die("Lava!");
+        else this.die("Splash! Peaceful lava bounces you back to spawn.", false);
+        return;
+      }
+      else if (c === "v") { if (this.diff.spikesLethal) this.hurt("You hit spikes!"); return; }
+      else if (c === "C") {
+        if (this.diff.checkpoints && (this.spawn.x !== tx || this.spawn.y !== ty - 1)) {
+          this.spawn = { x: tx, y: ty - 1 }; this.addScore(200); this.msg = "Checkpoint! +200";
+        }
+      } else if (c === "F") { this.win = true; this.addScore(1000); this.msg = "YOU WIN! Flag reached!"; return; }
+      if (this.over || this.win) return;
+    }
+    if (this.p.y >= H) {
+      if (this.diff.lavaLethal) this.die("You fell in lava!");
+      else this.die("Splash! Peaceful lava bounces you back to spawn.", false);
+    }
+  }
+  stepEnemies() {
+    const phR = this.big ? 1.45 : this.ph;
+    for (const e of [...this.enemies]) {
+      e.vy = Math.min(0.5, e.vy + 0.03);
+      // difficulty speed + aggro chase (Hard and up hunt the player when close)
+      let chase = false;
+      if (this.diff.aggroRange && Math.abs(this.p.x - e.x) < this.diff.aggroRange &&
+          Math.abs(this.p.y - e.y) < 2) {
+        chase = true; e.dir = this.p.x > e.x ? 1 : -1;
+      }
+      const spd = e.speed * this.diff.enemySpeed * (chase ? this.diff.aggroBoost : 1);
+      let move = e.dir * spd;
+      let nx = e.x + move;
+      const aheadX = move > 0 ? nx + 0.9 : nx - 0.1;
+      if (this.solidAt(aheadX, e.y + 0.4) || this.tile(nx + 0.4, Math.trunc(e.y + 1.1)) === "~" ||
+          this.solidAt(nx + move * 2, e.y - 0.5) || nx < e.minX || nx > e.maxX) {
+        if (chase) { move = 0; nx = e.x; } // hold position at a wall/pit edge, facing you
+        else { e.dir *= -1; move = e.dir * spd; nx = e.x + move; }
+      }
+      e.vx = move;
+      e.x = nx;
+      const ny = e.y + e.vy;
+      const hits = this.overlapsSolid(e.x, ny, 0.8, 0.9, e.vy >= 0);
+      if (hits.length) {
+        if (e.vy > 0) { e.y = Math.min(...hits.map((h) => h[1])) - 0.9; } 
+        e.vy = 0;
+      } else e.y = ny;
+      const below = this.tile(e.x + 0.4, e.y + 1.0);
+      if (SOLID.has(below) || below === "?" || below === "U" || below === "-") e.vy = 0;
+      if (e.y > H + 2) { this.enemies = this.enemies.filter((x) => x !== e); continue; }
+      if (Math.abs(this.p.x - e.x) < 0.85 && Math.abs(this.p.y - e.y) < phR + 0.4) {
+        const stomp = this.pvy > 0.08 && (this.p.y + this.ph) - e.y < 0.95;
+        if (stomp) {
+          if (e.kind === "K") {
+            this.enemies = this.enemies.filter((x) => x !== e);
+            this.shells.push({ x: e.x, y: e.y, vx: 0, age: 0 });
+            this.msg = "Koopa -> shell! Stomp again / kick it!";
+          } else {
+            this.enemies = this.enemies.filter((x) => x !== e);
+            this.addScore(200); this.burst(e.x, e.y, "#b5522d", 7); this.msg = "Goomba stomped! +200";
+          }
+          this.pvy = -0.38;
+        } else if (this.diff.enemyDamage) this.hurt("Enemy got you!");
+        if (this.over) return;
+      }
+    }
+    for (const sh of [...this.shells]) {
+      if (sh.vx !== 0) {
+        let nx = sh.x + sh.vx * 0.30;
+        if (this.solidAt(nx + (sh.vx > 0 ? 0.8 : 0), sh.y + 0.2)) { sh.vx *= -1; nx = sh.x; }
+        sh.x = nx;
+        for (const e of [...this.enemies])
+          if (Math.abs(nx - e.x) < 0.9 && Math.abs(sh.y - e.y) < 0.9) {
+            this.enemies = this.enemies.filter((x) => x !== e);
+            this.addScore(200); this.burst(e.x, e.y, "#ffd23e", 6);
+          }
+      } else if (Math.abs(this.p.x - sh.x) < 0.9 && Math.abs(this.p.y - sh.y) < 1.1) {
+        sh.vx = this.p.x < sh.x ? 1 : -1; this.addScore(200); this.msg = "Shell kicked! +200";
+      }
+      sh.age++;
+      if (sh.age > 600) this.shells = this.shells.filter((x) => x !== sh);
+      const below = this.tile(sh.x + 0.4, sh.y + 1.0);
+      if (!SOLID.has(below) && below !== "?" && below !== "U" && below !== "-" && sh.y < H) sh.y += 0.05;
+    }
+  }
+  stepPowers() {
+    for (const m of [...this.powers]) {
+      m.vy = Math.min(0.5, m.vy + 0.03);
+      let nx = m.x + m.vx;
+      if (this.solidAt(nx + 0.8, m.y + 0.3) || this.solidAt(nx, m.y + 0.3)) { m.vx *= -1; nx = m.x + m.vx; }
+      m.x = nx;
+      if (this.solidAt(m.x, m.y + m.vy + 0.8)) { m.y = Math.trunc(m.y + m.vy) - 0.8; m.vy = 0; } else m.y += m.vy;
+      if (Math.abs(m.x - this.p.x) < 0.9 && Math.abs(m.y - this.p.y) < 1.3) {
+        this.powers = this.powers.filter((x) => x !== m);
+        this.big = true; this.addScore(500); this.msg = "MUSHROOM! You are BIG! You can smash bricks!";
+      }
+    }
+  }
+  stepParticles() {
+    if (this.springFx > 0) this.springFx--;
+    if (this.landFx > 0) this.landFx--;
+    for (const pt of [...this.particles]) {
+      pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.02; pt.life--;
+      if (pt.life <= 0) this.particles = this.particles.filter((x) => x !== pt);
+    }
+    for (const [k, v] of [...this.bumpMap]) { if (v - 1 <= 0) this.bumpMap.delete(k); else this.bumpMap.set(k, v - 1); }
+  }
+}
+
+/* Bot (port of bot_input in mario_terminal.py) — used by the Bot demo button. */
+function botInput(g) {
+  const inp = { left: false, right: false, jump: false, jumpPressed: false };
+  const px = g.p.x, py = g.p.y + g.ph;
+  const aheadX = Math.trunc(px + 1.2);
+  const belowAhead = py < H ? g.tile(aheadX, Math.trunc(py)) : "~";
+  let danger = false;
+  for (const e of g.enemies) if (e.x - px > 0 && e.x - px < 2.2 && Math.abs(e.y - g.p.y) < 1.5) danger = true;
+  const wall = g.solidAt(Math.trunc(px + 1.1), Math.trunc(g.p.y + 0.4));
+  const gap = (belowAhead === " " || belowAhead === "~" || belowAhead === "v") && !g.solidAt(aheadX, Math.trunc(py));
+  if (g.tile(Math.trunc(px + 2.0), Math.trunc(g.p.y + 0.4)) === "v") danger = true;
+  if (gap || wall || danger) {
+    if (g.grounded || g.coyote > 0) { inp.jump = true; inp.jumpPressed = true; }
+    else if (g.pvy < 0) inp.jump = true;
+  }
+  inp.right = true;
+  let springAhead = false;
+  for (let x = Math.trunc(px + 1); x < Math.trunc(px + 3); x++) if (g.tile(x, 15) === "^") springAhead = true;
+  if (g.grounded && springAhead) { inp.jump = false; inp.jumpPressed = false; }
+  let springNear = false;
+  for (let x = Math.max(0, Math.trunc(px) - 1); x < Math.min(g.worldW, Math.trunc(px) + 3); x++) if (g.tile(x, 15) === "^") springNear = true;
+  if (springNear && g.pvy > 0.20 && !g.grounded) inp.right = false;
+  const lx = g._botLastX !== undefined ? g._botLastX : px;
+  let ls = g._botStuck || 0;
+  ls = Math.abs(px - lx) < 0.03 ? ls + 1 : 0;
+  g._botLastX = px; g._botStuck = ls;
+  if (ls > 12 && (g.grounded || g.coyote > 0)) { inp.jump = true; inp.jumpPressed = true; g._botStuck = 0; }
+  return inp;
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { Game, buildLevel, generateWorld, botInput, DIFFICULTIES, DIFF_KEYS, MAP_SIZES, SIZE_KEYS, LEVELS, W, H };
+
+/* ================= browser layer ================= */
+if (typeof document !== "undefined" && document.getElementById("game")) {
+  const TILE = 40; let VIEW_T = 26; // fewer tiles across in portrait => bigger sprites
+  function fitCanvas() {
+    const vt = matchMedia("(orientation: portrait)").matches ? 15 : 26;
+    if (vt !== VIEW_T || canvas.width !== vt * TILE) { VIEW_T = vt; canvas.width = vt * TILE; canvas.height = H * TILE; }
+  }
+  addEventListener("resize", fitCanvas); addEventListener("orientationchange", fitCanvas);
+  const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+  const hudScore = document.getElementById("hudScore"), hudCoins = document.getElementById("hudCoins"),
+        hudLives = document.getElementById("hudLives"), hudSize = document.getElementById("hudSize"),
+        hudDiff = document.getElementById("hudDiff"), hudLevel = document.getElementById("hudLevel"),
+        hudMap = document.getElementById("hudMap"),
+        msgEl = document.getElementById("msg"), overlay = document.getElementById("overlay"),
+        overlayText = document.getElementById("overlayText"), overlayBtn = document.getElementById("overlayBtn");
+  const wrap = document.getElementById("wrap");
+  const diffSelect = document.getElementById("difficulty"), diffDesc = document.getElementById("diffDesc"),
+        levelSelect = document.getElementById("levelSelect"), levelDesc = document.getElementById("levelDesc"),
+        sizeSelect = document.getElementById("sizeSelect"), sizeDesc = document.getElementById("sizeDesc");
+  function savedGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+  function savedSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+  let selectedDiff = DIFFICULTIES[savedGet("mario-difficulty")] ? savedGet("mario-difficulty") : "medium";
+  diffSelect.value = selectedDiff;
+  function updateDiffDesc() { diffDesc.textContent = DIFFICULTIES[selectedDiff].desc; }
+  updateDiffDesc();
+  let savedLevel = parseInt(savedGet("mario-level") || "1", 10);
+  let selectedLevel = Number.isInteger(savedLevel) && savedLevel >= 1 && savedLevel <= LEVELS.length ? savedLevel : 1;
+  levelSelect.value = String(selectedLevel);
+  function updateLevelDesc() { levelDesc.textContent = "Level " + selectedLevel + " · " + LEVELS[selectedLevel - 1].name + " — " + LEVELS[selectedLevel - 1].desc; }
+  updateLevelDesc();
+  let selectedSize = MAP_SIZES[savedGet("mario-size")] ? savedGet("mario-size") : "medium";
+  sizeSelect.value = selectedSize;
+  function updateSizeDesc() { sizeDesc.textContent = MAP_SIZES[selectedSize].desc; }
+  updateSizeDesc();
+  function newGame() { return new Game(selectedDiff, { level: selectedLevel, size: selectedSize }); }
+  let game = newGame(), paused = false, demo = false, jumpQueued = false;
+  const keys = { left: false, right: false, jump: false };
+  const touch = { left: false, right: false, jump: false };
+
+  function restart() { game = newGame(); paused = false; jumpQueued = false; overlay.hidden = true; syncPauseBtn(); }
+  function syncPauseBtn() { document.getElementById("btnPause").textContent = paused ? "▶ Resume" : "⏸ Pause"; }
+
+  /* keyboard */
+  const GAME_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"];
+  addEventListener("keydown", (e) => {
+    if (GAME_KEYS.includes(e.code)) e.preventDefault();
+    if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = true;
+    if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = true;
+    if (e.code === "KeyW" || e.code === "ArrowUp" || e.code === "Space") {
+      if (!e.repeat) jumpQueued = true; keys.jump = true;
+    }
+    if (e.code === "KeyR") restart();
+    if (e.code === "KeyP" || e.code === "Escape") { paused = !paused; syncPauseBtn(); }
+  });
+  addEventListener("keyup", (e) => {
+    if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = false;
+    if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = false;
+    if (e.code === "KeyW" || e.code === "ArrowUp" || e.code === "Space") keys.jump = false;
+  });
+
+  /* touch / mouse buttons (pointer events => simultaneous multi-touch works) */
+  function bindButton(id, prop) {
+    const el = document.getElementById(id);
+    const set = (v, e) => {
+      if (e) e.preventDefault();
+      if (prop === "jump" && v && !touch.jump) jumpQueued = true;
+      touch[prop] = v; el.classList.toggle("active", v);
+    };
+    el.addEventListener("pointerdown", (e) => { try { el.setPointerCapture(e.pointerId); } catch (_) {} set(true, e); });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+      el.addEventListener(ev, (e) => set(false, e));
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  bindButton("btnLeft", "left"); bindButton("btnRight", "right"); bindButton("btnJump", "jump");
+
+  document.getElementById("btnRestart").addEventListener("click", restart);
+  overlayBtn.addEventListener("click", () => {
+    if (game.win && selectedLevel < LEVELS.length) { // advance to the next level (unlocks it)
+      selectedLevel++;
+      levelSelect.value = String(selectedLevel);
+      savedSet("mario-level", String(selectedLevel));
+      savedSet("mario-unlocked", String(Math.max(selectedLevel, parseInt(savedGet("mario-unlocked") || "1", 10) || 1)));
+      updateLevelDesc();
+    }
+    restart();
+  });
+  document.getElementById("btnPause").addEventListener("click", () => { paused = !paused; syncPauseBtn(); });
+  document.getElementById("btnDemo").addEventListener("click", (e) => {
+    demo = !demo; e.currentTarget.classList.toggle("on", demo);
+    if (demo) restart();
+  });
+  diffSelect.addEventListener("change", () => {
+    selectedDiff = diffSelect.value;
+    savedSet("mario-difficulty", selectedDiff);
+    updateDiffDesc(); restart();
+  });
+  levelSelect.addEventListener("change", () => {
+    selectedLevel = parseInt(levelSelect.value, 10) || 1;
+    savedSet("mario-level", String(selectedLevel));
+    updateLevelDesc(); restart();
+  });
+  sizeSelect.addEventListener("change", () => {
+    selectedSize = sizeSelect.value;
+    savedSet("mario-size", selectedSize);
+    updateSizeDesc(); restart();
+  });
+  document.getElementById("btnTouch").addEventListener("click", () => {
+    const visible = getComputedStyle(document.getElementById("touchControls")).display !== "none";
+    wrap.classList.remove("force-touch", "hide-touch");
+    wrap.classList.add(visible ? "hide-touch" : "force-touch");
+  });
+  document.getElementById("btnFullscreen").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && !paused) { paused = true; syncPauseBtn(); } });
+
+  function currentInput() {
+    if (demo) return botInput(game);
+    const inp = {
+      left: keys.left || touch.left, right: keys.right || touch.right,
+      jump: keys.jump || touch.jump, jumpPressed: jumpQueued,
+    };
+    jumpQueued = false;
+    return inp;
+  }
+
+  /* ---------- drawing ---------- */
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function hash(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
+  function drawTile(c, gx, gy, sx) {
+    const x = sx, s = TILE; let y = gy * TILE;
+    const bv = game.bumpMap.get(key2(gx, gy)); // block-bump animation (parabolic hop)
+    if (bv && (c === "?" || c === "U" || c === "X")) y -= Math.sin((1 - bv / 8) * Math.PI) * 9;
+    if (c === "#") {
+      ctx.fillStyle = game.theme.ground; ctx.fillRect(x, y, s, s);
+      ctx.fillStyle = "rgba(0,0,0,.22)";
+      ctx.fillRect(x + s * (0.2 + 0.5 * hash(gx, gy)), y + s * 0.55, s * 0.14, s * 0.08);
+      ctx.fillRect(x + s * (0.55 + 0.3 * hash(gy, gx)), y + s * 0.28, s * 0.12, s * 0.08);
+      if (gy > 0 && game.grid[gy - 1][gx] !== "#") { ctx.fillStyle = game.theme.grass; ctx.fillRect(x, y, s, s * 0.28); }
+      ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(x, y, s, 3);
+    } else if (c === "X") {
+      ctx.fillStyle = "#c65a26"; ctx.fillRect(x, y, s, s);
+      ctx.strokeStyle = "#6e2f10"; ctx.lineWidth = 3; ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+      ctx.beginPath(); ctx.moveTo(x, y + s / 2); ctx.lineTo(x + s, y + s / 2);
+      ctx.moveTo(x + s / 2, y); ctx.lineTo(x + s / 2, y + s / 2);
+      ctx.moveTo(x + s * 0.25, y + s / 2); ctx.lineTo(x + s * 0.25, y + s);
+      ctx.moveTo(x + s * 0.75, y + s / 2); ctx.lineTo(x + s * 0.75, y + s); ctx.stroke();
+    } else if (c === "?" || c === "U") {
+      const used = c === "U";
+      ctx.fillStyle = used ? "#9c6a30" : "#f8b800"; rr(x + 2, y + 2, s - 4, s - 4, 6); ctx.fill();
+      ctx.strokeStyle = "#5e3d08"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = "#5e3d08";
+      for (const [dx, dy] of [[6, 6], [s - 10, 6], [6, s - 10], [s - 10, s - 10]]) { ctx.beginPath(); ctx.arc(x + dx + 2, y + dy + 2, 2.5, 0, 7); ctx.fill(); }
+      if (!used) {
+        ctx.fillStyle = "#7a4d00"; ctx.font = `900 ${s * 0.62}px system-ui, sans-serif`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("?", x + s / 2, y + s / 2 + 2);
+      }
+    } else if (c === "-") {
+      ctx.fillStyle = "#12a5b8"; rr(x, y, s, s * 0.32, 6); ctx.fill();
+      ctx.fillStyle = "#0b6e7c"; ctx.fillRect(x + 3, y + s * 0.26, s - 6, s * 0.08);
+      ctx.fillStyle = "#bffcff"; ctx.fillRect(x + 3, y + 2, s - 6, 3);
+    } else if (c === "~") {
+      const grd = ctx.createLinearGradient(0, y, 0, y + s);
+      grd.addColorStop(0, "#ffb02e"); grd.addColorStop(0.35, "#ff6a1f"); grd.addColorStop(1, "#c22e00");
+      ctx.fillStyle = grd; ctx.fillRect(x, y, s, s);
+      ctx.strokeStyle = "#ffe95e"; ctx.lineWidth = 3; ctx.beginPath();
+      for (let px = 0; px <= s; px += 5) {
+        const py = y + 5 + Math.sin((game.tick + gx * 2 + px / 6) * 0.5) * 3;
+        px === 0 ? ctx.moveTo(x + px, py) : ctx.lineTo(x + px, py);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,220,90,.8)"; // rising lava bubbles
+      for (const bf of [0.18, 0.52, 0.84]) {
+        const phase = (game.tick * 0.02 + gx * 0.37 + bf * 1.7) % 1;
+        ctx.beginPath(); ctx.arc(x + s * bf, y + s * (0.88 - phase * 0.62), 1.6 + phase * 3.6, 0, 7); ctx.fill();
+      }
+    } else if (c === "^") {
+      // squash-and-stretch: compresses (springFx) right after a bounce, gentle idle wiggle otherwise
+      const sq = game.springFx > 0 ? Math.sin((1 - game.springFx / 12) * Math.PI) : 0;
+      const wig = Math.sin(game.tick * 0.22 + gx * 1.7) * 1.5;
+      const topF = 0.20 + sq * 0.30;
+      ctx.fillStyle = "#8a2be2"; ctx.fillRect(x + s * 0.12, y + s * 0.82, s * 0.76, s * 0.18);
+      ctx.strokeStyle = "#e8e8ff"; ctx.lineWidth = 4; ctx.beginPath();
+      for (let i = 0; i <= 4; i++) {
+        const fy = 0.82 - (0.82 - topF) * (i / 4);
+        const px2 = x + s * (i % 2 === 0 ? 0.2 : 0.8), py2 = y + s * fy + wig * (i / 4);
+        i === 0 ? ctx.moveTo(px2, py2) : ctx.lineTo(px2, py2);
+      } ctx.stroke();
+      ctx.fillStyle = "#ff4de1";
+      ctx.fillRect(x + s * (0.18 - sq * 0.06), y + s * (topF - 0.15) + wig, s * (0.64 + sq * 0.12), s * 0.16);
+    } else if (c === "v") {
+      ctx.fillStyle = "#555"; ctx.fillRect(x, y + s * 0.84, s, s * 0.16);
+      ctx.fillStyle = "#d7dee8";
+      for (const off of [0, 0.5]) {
+        ctx.beginPath();
+        ctx.moveTo(x + s * off, y + s * 0.84); ctx.lineTo(x + s * (off + 0.25), y + s * 0.08);
+        ctx.lineTo(x + s * (off + 0.5), y + s * 0.84); ctx.closePath(); ctx.fill();
+      }
+    } else if (c === "C") {
+      const active = game.spawn.x === gx && game.spawn.y === gy - 1;
+      ctx.strokeStyle = "#ddd"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(x + s * 0.3, y + s); ctx.lineTo(x + s * 0.3, y); ctx.stroke();
+      ctx.fillStyle = active ? "#2ee06f" : "#7f8c9b";
+      const cw = active ? Math.sin(game.tick * 0.3 + gx) * 3.5 : 0; // checkpoint flag flutters when active
+      ctx.beginPath(); ctx.moveTo(x + s * 0.3, y); ctx.lineTo(x + s * 0.95, y + s * 0.22 + cw); ctx.lineTo(x + s * 0.3, y + s * 0.44); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#333"; ctx.fillRect(x + s * 0.12, y + s * 0.95, s * 0.4, s * 0.08);
+    }
+    // 'F' tiles drawn together as flagpole below
+  }
+  function drawFlag(camx) {
+    if (game.flagX === null || game.flagX === undefined) return; // Neverending has no flag
+    const px = (game.flagX - camx) * TILE + TILE * 0.5, top = 12 * TILE, bot = 16 * TILE;
+    ctx.strokeStyle = "#cfd8e3"; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(px, bot); ctx.lineTo(px, top); ctx.stroke();
+    ctx.fillStyle = "#ffd23e"; ctx.beginPath(); ctx.arc(px, top, 7, 0, 7); ctx.fill();
+    const t = performance.now() / 33; // wall-clock: keeps fluttering on the win screen too
+    ctx.fillStyle = "#2ee06f";
+    ctx.beginPath(); ctx.moveTo(px, top + 4);
+    ctx.quadraticCurveTo(px + TILE * 0.8, top + TILE * 0.22 + Math.sin(t * 0.25) * 5,
+                        px + TILE * 1.7, top + TILE * 0.42 + Math.sin(t * 0.25 + 1) * 7);
+    ctx.quadraticCurveTo(px + TILE * 0.85, top + TILE * 0.62 + Math.sin(t * 0.25 + 2) * 5, px, top + TILE * 0.85);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#333"; ctx.fillRect(px - 12, bot - 4, 24, 6);
+  }
+  function drawCoin(sx, sy) {
+    const wob = Math.abs(Math.cos((game.tick + sx) * 0.08)) * 0.75 + 0.25;
+    ctx.fillStyle = "#ffd23e"; ctx.strokeStyle = "#a87400"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(sx, sy, TILE * 0.28 * wob, TILE * 0.34, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(168,116,0,.7)"; ctx.beginPath();
+    ctx.ellipse(sx, sy, TILE * 0.15 * wob, TILE * 0.21, 0, 0, 7); ctx.stroke();
+    if ((game.tick + sx * 0.13) % 90 < 10) { // periodic glint sparkle
+      ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 2.5; ctx.beginPath();
+      ctx.moveTo(sx - 8, sy - 8); ctx.lineTo(sx + 8, sy + 8);
+      ctx.moveTo(sx + 8, sy - 8); ctx.lineTo(sx - 8, sy + 8); ctx.stroke();
+    }
+  }
+  function drawPlayer(camx) {
+    const hgt = (game.big ? 1.45 : game.ph) * TILE, wdt = game.pw * TILE;
+    const x = (game.p.x - camx) * TILE, feet = (game.p.y + game.ph) * TILE;
+    ctx.save();
+    if (game.invuln > 0 && Math.trunc(game.tick / 3) % 2 === 0) ctx.globalAlpha = 0.35; // respawn blink
+    // run cycle + squash/stretch (jump stretch, landing squash via landFx)
+    const moving = game.grounded && Math.abs(game.pvx) > 0.01;
+    const air = !game.grounded;
+    const ph = game.tick * 0.55, stride = moving ? Math.sin(ph) : 0;
+    const stretch = air ? Math.max(0.88, Math.min(1.16, 1 - game.pvy * 0.22)) : 1;
+    const squash = game.landFx > 0 ? 1 - 0.28 * Math.sin((1 - game.landFx / 6) * Math.PI) : 1;
+    const sy = Math.max(0.72, Math.min(1.2, stretch * squash));
+    const bob = moving ? Math.abs(Math.sin(ph)) * 2 : (game.grounded ? Math.sin(game.tick * 0.12) * 1.2 : 0);
+    ctx.translate(x + wdt / 2, feet - bob);
+    ctx.scale((game.facingRight ? 1 : -1) * (sy < 1 ? 1.1 : 0.94), sy);
+    const u = TILE / 40;
+    const hop = moving ? -Math.abs(Math.sin(ph)) * 2 * u : 0; // head bob while running
+    const liftF = moving ? Math.max(0, Math.sin(ph)) * 3 : 0, liftB = moving ? Math.max(0, -Math.sin(ph)) * 3 : 0;
+    ctx.fillStyle = "#6b3a12"; // shoes (tucked apart in air, stride-shifting on ground)
+    ctx.fillRect((-11 + (air ? -2 : -stride * 4)) * u, (air ? -8 : -6 - liftB) * u, 12 * u, 6 * u);
+    ctx.fillRect((1 + (air ? 2 : stride * 4)) * u, (air ? -9 : -6 - liftF) * u, 12 * u, 6 * u);
+    ctx.fillStyle = "#2456e0"; // overalls legs
+    ctx.fillRect((-10 + stride * 3) * u, (-16 + (air ? 3 : 0)) * u, 9 * u, (air ? 8 : 11) * u);
+    ctx.fillRect((1 - stride * 3) * u, (-16 + (air ? 3 : 0)) * u, 9 * u, (air ? 8 : 11) * u);
+    ctx.fillStyle = "#e6372f"; ctx.fillRect(-12 * u, -26 * u, 24 * u, 12 * u); // shirt
+    ctx.fillStyle = "#2456e0"; ctx.fillRect(-8 * u, -25 * u, 16 * u, 11 * u); // bib
+    ctx.fillStyle = "#ffd23e"; ctx.fillRect(-5 * u, -21 * u, 3 * u, 3 * u); ctx.fillRect(2 * u, -21 * u, 3 * u, 3 * u);
+    if (game.win) { // victory arm raised
+      ctx.fillStyle = "#e6372f"; ctx.fillRect(8 * u, -38 * u, 7 * u, 14 * u);
+      ctx.fillStyle = "#ffcf9e"; ctx.fillRect(7 * u, -42 * u, 8 * u, 6 * u);
+    } else {
+      ctx.fillStyle = "#e6372f"; ctx.fillRect((9 - stride * 3) * u, -25 * u, 9 * u, 6 * u); // arm swings against legs
+    }
+    ctx.fillStyle = "#ffcf9e"; ctx.fillRect(4 * u, -36 * u + hop, 13 * u, 11 * u); // face
+    ctx.fillStyle = "#222"; ctx.fillRect(12 * u, -32 * u + hop, 3 * u, 5 * u); // eye
+    ctx.fillStyle = "#6b3a12"; ctx.fillRect(13 * u, -27 * u + hop, 5 * u, 3 * u); // moustache
+    ctx.fillStyle = "#e6372f"; ctx.fillRect(2 * u, -41 * u + hop, 17 * u, 6 * u); // cap top
+    ctx.fillRect(13 * u, -37 * u + hop, 10 * u, 4 * u); // brim
+    ctx.restore();
+  }
+  function drawEnemy(e, camx) {
+    const x = (e.x - camx) * TILE, y = e.y * TILE, s = TILE;
+    const fph = Math.sin(game.tick * 0.45 + e.x * 2); // walk-cycle phase
+    const bob = Math.sin(game.tick * 0.35 + e.x * 1.7) * 2; // body bob
+    const lift1 = fph > 0 ? 3 : 0, lift2 = fph > 0 ? 0 : 3; // alternating feet
+    if (e.kind === "G") {
+      ctx.fillStyle = "#7a3c14";
+      ctx.fillRect(x + 3, y + s * 0.86 - lift1, s * 0.38, s * 0.14); ctx.fillRect(x + s * 0.58, y + s * 0.86 - lift2, s * 0.38, s * 0.14);
+      ctx.fillStyle = "#b5522d"; rr(x + 3, y + s * 0.22 + bob, s - 6, s * 0.68, 9); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.ellipse(x + s * 0.36, y + s * 0.48 + bob, 5, 7, 0, 0, 7); ctx.ellipse(x + s * 0.64, y + s * 0.48 + bob, 5, 7, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#111";
+      ctx.beginPath(); ctx.arc(x + s * 0.36, y + s * 0.5 + bob, 2.4, 0, 7); ctx.arc(x + s * 0.64, y + s * 0.5 + bob, 2.4, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#111"; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.moveTo(x + s * 0.2, y + s * 0.3 + bob); ctx.lineTo(x + s * 0.46, y + s * 0.38 + bob);
+      ctx.moveTo(x + s * 0.8, y + s * 0.3 + bob); ctx.lineTo(x + s * 0.54, y + s * 0.38 + bob); ctx.stroke();
+    } else {
+      ctx.fillStyle = "#2ee06f";
+      ctx.fillRect(x + 4, y + s * 0.84 - lift1, s * 0.32, s * 0.14); ctx.fillRect(x + s * 0.64, y + s * 0.84 - lift2, s * 0.32, s * 0.14);
+      ctx.fillStyle = "#f7d774"; rr(x + s * 0.3, y + s * 0.45 + bob * 0.5, s * 0.42, s * 0.42, 6); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; rr(x + s * 0.26, y + s * 0.38 + bob * 0.5, s * 0.48, s * 0.3, 6); ctx.stroke();
+      const hb = Math.sin(game.tick * 0.3 + e.x) * 3; // head bobble
+      ctx.fillStyle = "#ffd23e"; rr(x + s * 0.08, y + s * 0.08 + hb, s * 0.36, s * 0.36, 8); ctx.fill();
+      ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(x + s * 0.2, y + s * 0.24 + hb, 3, 0, 7); ctx.fill();
+    }
+  }
+  function drawShell(sh, camx) {
+    const x = (sh.x - camx) * TILE, y = sh.y * TILE, s = TILE;
+    const wob = Math.sin(game.tick * 0.3 + sh.x * 2) * 0.07; // idle wobble / rolling shimmer
+    ctx.save(); ctx.translate(x + s / 2, y + s * 0.88); ctx.rotate(wob); ctx.translate(-s / 2, -s * 0.88);
+    ctx.fillStyle = "#2e9e4f"; ctx.beginPath(); ctx.arc(x + s / 2, y + s * 0.72, s * 0.38, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "#e8ffe8"; ctx.fillRect(x + s * 0.12, y + s * 0.68, s * 0.76, s * 0.2);
+    ctx.restore();
+  }
+  function drawMushroom(m, camx) {
+    const x = (m.x - camx) * TILE, y = m.y * TILE, s = TILE;
+    const pulse = Math.sin(game.tick * 0.25 + m.x * 2) * 0.06; // gentle breathing pulse
+    ctx.save(); ctx.translate(x + s / 2, y + s * 0.95); ctx.scale(1 + pulse, 1 - pulse); ctx.translate(-s / 2, -s * 0.95);
+    ctx.fillStyle = "#f5e6c8"; ctx.fillRect(x + s * 0.3, y + s * 0.55, s * 0.4, s * 0.4);
+    ctx.fillStyle = "#e6372f"; ctx.beginPath(); ctx.arc(x + s / 2, y + s * 0.55, s * 0.42, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "#fff";
+    for (const [dx, dy, r] of [[0.35, 0.32, 4], [0.58, 0.22, 5], [0.5, 0.42, 3.5]]) {
+      ctx.beginPath(); ctx.arc(x + s * dx, y + s * dy, r, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawConfetti() { // win celebration, wall-clock so it falls even though game ticks stop
+    const now = performance.now(), colors = ["#ff4d4d", "#ffd23e", "#2ee06f", "#4da3ff", "#ff4de1", "#ffffff"];
+    for (let i = 0; i < 70; i++) {
+      const speed = 0.06 + (i % 5) * 0.02;
+      const cx = (i * 137) % canvas.width;
+      const cy = ((now * speed + i * 61) % (canvas.height + 40)) - 20;
+      const rot = now * 0.005 + i;
+      ctx.save(); ctx.translate(cx + Math.sin(now * 0.002 + i) * 9, cy); ctx.rotate(rot);
+      ctx.fillStyle = colors[i % colors.length]; ctx.fillRect(-5, -3, 10, 6); ctx.restore();
+    }
+  }
+  function draw() {
+    const camx = Math.max(0, Math.min(game.worldW - VIEW_T, Math.trunc(game.p.x - VIEW_T / 3)));
+    const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    sky.addColorStop(0, game.theme.sky1); sky.addColorStop(1, game.theme.sky2);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (game.theme.stars) { // night levels: twinkling starfield with parallax
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      for (let i = 0; i < 70; i++) {
+        const sx = (((i * 173) % canvas.width) - camx * TILE * 0.15) % canvas.width;
+        const px2 = sx < 0 ? sx + canvas.width : sx;
+        if (Math.sin(game.tick * 0.05 + i * 1.7) > -0.2) ctx.fillRect(px2, (i * 97) % 260, 2.5, 2.5);
+      }
+    }
+    // parallax clouds + hills
+    ctx.fillStyle = game.theme.cloud;
+    for (let i = 0; i < 14; i++) {
+      const cxp = ((i * 173 - camx * TILE * 0.4 - game.tick * 0.35) % (canvas.width + 220) + canvas.width + 220) % (canvas.width + 220) - 110; // parallax + slow drift
+      const cyp = 26 + (i * 47) % 110;
+      ctx.beginPath(); ctx.ellipse(cxp, cyp, 34, 13, 0, 0, 7); ctx.ellipse(cxp + 24, cyp + 4, 24, 10, 0, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = game.theme.hill;
+    for (let i = -1; i < 8; i++) {
+      const hx = ((i * 260 - camx * TILE * 0.6) % (canvas.width + 260) + canvas.width + 260) % (canvas.width + 260) - 130;
+      ctx.beginPath(); ctx.ellipse(hx, 16 * TILE, 150, 90, 0, Math.PI, 0); ctx.fill();
+    }
+    for (let gy = 0; gy < H; gy++)
+      for (let gx = camx; gx < camx + VIEW_T; gx++) {
+        const c = game.grid[gy][gx];
+        if (c !== " " && c !== "F") drawTile(c, gx, gy, (gx - camx) * TILE);
+      }
+    drawFlag(camx);
+    for (const k of game.coinSet) {
+      const [cx2, cy2] = k.split(",").map(Number);
+      if (cx2 >= camx && cx2 < camx + VIEW_T) drawCoin((cx2 - camx) * TILE + TILE / 2, cy2 * TILE + TILE / 2);
+    }
+    for (const m of game.movers) {
+      const x = (m.x - camx) * TILE, y = m.y * TILE;
+      ctx.fillStyle = "#2e6bff"; rr(x, y, m.w * TILE, TILE * 0.4, 8); ctx.fill();
+      ctx.fillStyle = "#bcd4ff";
+      for (let i = 0; i < m.w; i++) { ctx.beginPath(); ctx.arc(x + TILE * (i + 0.5), y + TILE * 0.2, 4, 0, 7); ctx.fill(); }
+    }
+    for (const sh of game.shells) drawShell(sh, camx);
+    for (const e of game.enemies) drawEnemy(e, camx);
+    for (const m of game.powers) drawMushroom(m, camx);
+    for (const pt of game.particles) { ctx.fillStyle = pt.c; ctx.fillRect((pt.x - camx) * TILE, pt.y * TILE, 7, 7); }
+    drawPlayer(camx);
+    if (game.win) drawConfetti();
+  }
+  function updateHud() {
+    hudScore.textContent = String(game.score).padStart(6, "0");
+    hudCoins.textContent = game.endless ? (game.coinsGot + " · ♾️") : (game.coinsGot + " / " + game.totalCoins);
+    hudLives.textContent = game.lives === Infinity ? "∞" : ("❤️".repeat(Math.max(0, game.lives)) || "0");
+    hudSize.textContent = game.big ? "BIG" : "small";
+    hudDiff.textContent = game.diff.label;
+    hudLevel.textContent = game.level + " · " + game.levelName;
+    hudMap.textContent = MAP_SIZES[game.sizeKey].label;
+    msgEl.textContent = game.msg + (paused ? "  ⏸ Paused" : demo ? "  🤖 Bot playing…" : "")
+      + (game.endless && !game.over ? "  ·  Distance " + Math.max(0, Math.trunc(game.p.x)) + "m" : "");
+    if (game.win) { // record unlock (idempotent, runs each frame while overlay is up)
+      const prevUnlocked = parseInt(savedGet("mario-unlocked") || "1", 10) || 1;
+      if (game.level < LEVELS.length && game.level + 1 > prevUnlocked) savedSet("mario-unlocked", String(game.level + 1));
+    }
+    if (game.win || game.over) {
+      overlayText.innerHTML = game.win
+        ? "🏆 YOU WIN!<br>Level " + game.level + " " + game.levelName + " cleared!<br>Score " + game.score + " · Coins " + game.coinsGot + " · Lives " + (game.lives === Infinity ? "∞" : game.lives) + " · " + game.diff.label
+          + (game.level < LEVELS.length ? "<br>Next: Level " + (game.level + 1) + " · " + LEVELS[game.level].name : "<br>All levels cleared — champion! 🏅")
+        : "GAME OVER<br>Score " + game.score + " · Coins " + game.coinsGot + (game.endless ? " · Distance " + Math.trunc(game.p.x) + "m" : "");
+      overlayBtn.textContent = game.win && game.level < LEVELS.length
+        ? "▶ Level " + (game.level + 1) + ": " + LEVELS[game.level].name
+        : "↻ Play again";
+      overlay.hidden = false;
+    } else overlay.hidden = true;
+  }
+
+  let last = performance.now(), acc = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = now - last; last = now;
+    if (dt > 250) dt = 250;
+    if (!paused && !game.win && !game.over) {
+      acc += dt;
+      const stepMs = 1000 / FPS; let n = 0;
+      while (acc >= stepMs && n < 5) {
+        game.step(currentInput()); acc -= stepMs; n++;
+        if (game.win || game.over) break;
+      }
+      if (n >= 5) acc = 0;
+    }
+    draw(); updateHud();
+  }
+  fitCanvas();
+  draw(); updateHud();
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
