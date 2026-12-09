@@ -263,11 +263,11 @@ const SIZE_KEYS = Object.keys(MAP_SIZES);
 
 /* Levels: theme/palette + generator density. Winning a level unlocks the next. */
 const LEVELS = [
-  { name: "Green Hills",    desc: "Learn the ropes — gentle pits, friendly springs.", theme: { sky1: "#5c94fc", sky2: "#a8d8ff", ground: "#a64b24", grass: "#3da33d", hill: "rgba(46,160,60,.55)", cloud: "rgba(255,255,255,.85)" } },
-  { name: "Sunset Dunes",   desc: "Golden hour: more lava pits and pipes.", theme: { sky1: "#ff8c42", sky2: "#ffd23e", ground: "#c47b32", grass: "#e0a83c", hill: "rgba(180,110,40,.5)", cloud: "rgba(255,240,200,.85)" } },
-  { name: "Midnight Peaks", desc: "Night trek under the stars: spike fields and Koopas about.", theme: { sky1: "#101733", sky2: "#2b3a67", ground: "#5f4a63", grass: "#4fbf9f", hill: "rgba(70,90,150,.55)", cloud: "rgba(200,215,255,.75)", stars: true } },
-  { name: "Ember Wastes",   desc: "The ground itself is hot here. Springs are your friends.", theme: { sky1: "#2b0d12", sky2: "#7a2a12", ground: "#7a3b26", grass: "#ff7a2e", hill: "rgba(150,60,35,.55)", cloud: "rgba(255,180,120,.7)", stars: true } },
-  { name: "Frostbite Ridge", desc: "Icy heights, hunters everywhere. Bring a mushroom.", theme: { sky1: "#7fc4e8", sky2: "#eafcff", ground: "#6fa8bd", grass: "#ffffff", hill: "rgba(180,225,245,.7)", cloud: "rgba(255,255,255,.9)" } },
+  { name: "Green Hills",    desc: "Rolling hills & meadows — gentle pits, friendly springs.", theme: { sky1: "#5c94fc", sky2: "#a8d8ff", ground: "#a64b24", grass: "#3da33d", hill: "rgba(46,160,60,.55)", cloud: "rgba(255,255,255,.85)" } },
+  { name: "Sunset Dunes",   desc: "Golden hour: climb mesas, cross mover canyons, dune-hop.", theme: { sky1: "#ff8c42", sky2: "#ffd23e", ground: "#c47b32", grass: "#e0a83c", hill: "rgba(180,110,40,.5)", cloud: "rgba(255,240,200,.85)" } },
+  { name: "Midnight Peaks", desc: "Night trek: climb steep peaks & towers over lava gaps.", theme: { sky1: "#101733", sky2: "#2b3a67", ground: "#5f4a63", grass: "#4fbf9f", hill: "rgba(70,90,150,.55)", cloud: "rgba(200,215,255,.75)", stars: true } },
+  { name: "Ember Wastes",   desc: "Island-hop a lava sea — springs are your friends.", theme: { sky1: "#2b0d12", sky2: "#7a2a12", ground: "#7a3b26", grass: "#ff7a2e", hill: "rgba(150,60,35,.55)", cloud: "rgba(255,180,120,.7)", stars: true } },
+  { name: "Frostbite Ridge", desc: "Ride sky-platform chains & spring-launch ice bridges.", theme: { sky1: "#7fc4e8", sky2: "#eafcff", ground: "#6fa8bd", grass: "#ffffff", hill: "rgba(180,225,245,.7)", cloud: "rgba(255,255,255,.9)" } },
 ];
 
 function mulberry32(a) {
@@ -306,14 +306,42 @@ function generateWorld({ level = 1, sizeKey = "medium", seed = null } = {}) {
     pitMover(x) { for (let i = 0; i < 7; i++) { set(x + 2 + i, 16, "~"); set(x + 2 + i, 17, "~"); } state.movers.push({ x: x + 1, y: 9, x0: x + 1, x1: x + 3, dir: 1, spd: 0.10, w: 5 }); coinsRow(x + 3, 8, 4); return 13; },
     springHigh(x){ set(x + 1, 15, "^"); span(x + 5, x + 9, 9, "-"); coinsRow(x + 5, 8, 4); return 12; },
     platformHop(x){ span(x, x + 4, 13, "-"); span(x + 6, x + 10, 10, "-"); coinsRow(x + 6, 9, 4); return 13; },
+    // --- Level 1 signature: rolling hills & meadows ---
+    hill(x)     { const hs = [1, 2, 3, 2, 1]; hs.forEach((h, i) => { for (let r = 0; r < h; r++) set(x + i, 15 - r, "X"); }); coinsRow(x, 11, 3); return 9; },
+    meadow(x)   { coinsRow(x, 15, 5); span(x + 1, x + 3, 11, "X"); set(x + 2, 11, "?"); return 9; },
+    // --- Level 2 signature: mesas, canyons, dunes ---
+    mesa(x)     { span(x, x + 5, 14, "#"); span(x, x + 5, 15, "#"); coinsRow(x + 1, 13, 4); return 11; },
+    canyon(x)   { for (let i = 0; i < 7; i++) { set(x + 2 + i, 16, "~"); set(x + 2 + i, 17, "~"); } state.movers.push({ x: x + 1, y: 9, x0: x + 1, x1: x + 3, dir: 1, spd: 0.10, w: 5 }); coinsRow(x + 3, 8, 4); return 13; },
+    duneSteps(x){ const hs = [1, 2, 3, 3, 2, 1]; hs.forEach((h, i) => { for (let r = 0; r < h; r++) set(x + i, 15 - r, "X"); }); coinsRow(x + 2, 11, 3); return 10; },
+    // --- Level 3 signature: steep peaks, peak-gap, towers ---
+    peak(x)     { const hs = [1, 2, 3, 4, 4, 3, 2, 1]; hs.forEach((h, i) => { for (let r = 0; r < h; r++) set(x + i, 15 - r, "X"); addCoin(x + i, 15 - h); }); return 12; },
+    peakGap(x)  { set(x, 15, "^"); for (let i = 0; i < 7; i++) { set(x + 2 + i, 16, "~"); set(x + 2 + i, 17, "~"); } span(x + 3, x + 7, 8, "-"); coinsRow(x + 3, 7, 4); return 13; },
+    tower(x)    { span(x, x + 3, 12, "-"); for (let y = 13; y <= 15; y++) set(x + 5, y, "X"); addCoin(x + 5, 12); addCoin(x + 6, 12); return 11; },
+    // --- Level 4 signature: island-hop lava sea ---
+    islands(x)  { for (let i = 0; i < 5; i++) { set(x + i, 16, "~"); set(x + i, 17, "~"); set(x + 9 + i, 16, "~"); set(x + 9 + i, 17, "~"); set(x + 18 + i, 16, "~"); set(x + 18 + i, 17, "~"); }
+                  coinsRow(x + 5, 13, 4); coinsRow(x + 14, 13, 4); return 25; }, // 5-wide gaps: jumps stay held until the far island is underneath
+    lavaSea(x)  { set(x, 15, "^"); for (let i = 0; i < 8; i++) { set(x + 2 + i, 16, "~"); set(x + 2 + i, 17, "~"); } state.movers.push({ x: x + 1, y: 9, x0: x + 1, x1: x + 4, dir: 1, spd: 0.10, w: 5 }); coinsRow(x + 3, 8, 4); return 14; },
+    obsidian(x) { for (let i = 0; i < 5; i++) set(x + 2 + i, 15, "v"); coinsRow(x + 2, 12, 4); return 11; },
+    // --- Level 5 signature: sky chains, ice springs, split routes ---
+    skyChain(x) { span(x, x + 2, 12, "-"); span(x + 4, x + 6, 9, "-"); span(x + 8, x + 10, 12, "-");
+                  coinsRow(x, 11, 3); coinsRow(x + 4, 8, 3); coinsRow(x + 8, 11, 3);
+                  for (let i = 0; i < 4; i++) { set(x + 4 + i, 16, "~"); set(x + 4 + i, 17, "~"); } return 14; },
+    iceSpring(x){ set(x + 1, 15, "^"); span(x + 4, x + 8, 6, "-"); coinsRow(x + 4, 5, 4); return 12; },
+    splitRoute(x){ for (const cx of [x + 3, x + 4]) for (const y of [13, 14, 15]) set(cx, y, "#"); span(x + 1, x + 7, 12, "-"); coinsRow(x + 1, 11, 5); return 12; },
   };
-  const base = ["bricks12", "oneWay", "highQ", "pipe", "blocks11", "spikes", "pitJump"];
+  /* Each level has its OWN segment pool (signature patterns weighted in) so the
+     five maps genuinely differ in structure — not just palette/seed. */
   const POOLS = [
-    base,
-    [...base, "pitSpring", "pipe", "pitJump"],
-    [...base, "pitSpring", "pitMover", "springHigh", "spikes"],
-    [...base, "pitSpring", "pitSpring", "pitMover", "spikes", "platformHop"],
-    [...base, "pitSpring", "pitMover", "springHigh", "platformHop", "pitJump", "spikes"],
+    // 1 Green Hills: rolling meadows, gentle blocks & short pits
+    ["hill", "meadow", "bricks12", "oneWay", "highQ", "pipe", "hill", "pitJump", "blocks11"],
+    // 2 Sunset Dunes: mesas to climb, mover canyons, dune steps
+    ["mesa", "canyon", "duneSteps", "mesa", "pitSpring", "bricks12", "pipe", "canyon"],
+    // 3 Midnight Peaks: steep stair peaks, spring peak-gaps, towers
+    ["peak", "peakGap", "tower", "peak", "highQ", "oneWay", "peakGap", "blocks11"],
+    // 4 Ember Wastes: island-hopping lava sea, wide spike beds
+    ["islands", "lavaSea", "obsidian", "islands", "pitSpring", "spikes", "pitMover", "lavaSea"],
+    // 5 Frostbite Ridge: sky-platform chains, ice-spring launches, split routes
+    ["skyChain", "iceSpring", "skyChain", "splitRoute", "springHigh", "platformHop", "pipe", "skyChain"],
   ];
   const pool = POOLS[Math.min(level, 5) - 1];
   const DENSITY = [0.35, 0.5, 0.65, 0.8, 0.95][Math.min(level, 5) - 1];
@@ -339,7 +367,8 @@ function generateWorld({ level = 1, sizeKey = "medium", seed = null } = {}) {
     // Guardian spawns at the entrance of the segment it guards (flat patterns only).
     // Hazard segments get no guardian: an enemy wandering before a pit/spikes
     // spoofs your jump timing and dumps you into the hazard.
-    if (!["spikes", "pitJump", "pitSpring", "pitMover", "springHigh", "platformHop"].includes(name))
+    if (!["spikes", "pitJump", "pitSpring", "pitMover", "springHigh", "platformHop",
+          "canyon", "peakGap", "tower", "islands", "lavaSea", "obsidian", "skyChain", "iceSpring", "splitRoute"].includes(name))
       maybeEnemy(state.cursor + 1);
     const len = PATTERNS[name](state.cursor);
     state.cursor += len + 3 + Math.floor(rng() * 3); // 3-5 tiles of breathing room
@@ -357,7 +386,7 @@ function generateWorld({ level = 1, sizeKey = "medium", seed = null } = {}) {
   // fixed opening: lone ? block like the classic, ground coins, taught bricks at x19
   set(6, 12, "?"); addCoin(15, 15); addCoin(16, 15);
   PATTERNS.bricks12(19); state.lastPattern = "bricks12";
-  maybeEnemy(19 + 9 + 1);
+  maybeEnemy(24); // opening guardian right after the taught bricks (classic-style), patrol ends before x32 segment
   state.cursor = 19 + 9 + 4;
   while (state.cursor + 18 < state.width - 14) advance();
 
@@ -426,7 +455,8 @@ class Game {
     this.enemies = chosen.map((e) => ({
       x: e.x, y: e.y, vx: e.vx, vy: 0, kind: e.kind,
       dir: Math.sign(e.vx) || -1, speed: Math.abs(e.vx),
-      minX: e.x - patrol, maxX: e.x + patrol, // patrol leash (generated maps): guards its segment instead of migrating
+      // patrol leash (generated maps): guards its segment, asymmetric so it stays out of the previous segment's landing zone
+      minX: e.x - (patrol === Infinity ? Infinity : 4), maxX: e.x + patrol,
     }));
     this.shells = []; this.powers = [];
     this.movers = genMovers.map((m) => ({ ...m, spd: m.spd * this.diff.moverSpeed }));
@@ -586,6 +616,7 @@ class Game {
       if (c === "^" && this.pvy >= 0) {
         this.pvy = -0.78; this.springImmune = 40; this.grounded = false; this.coyote = 0; this.buffer = 0;
         this.burst(tx, ty, "#ff4de1", 4); this.msg = "BOING! Spring!"; this.springFx = 12;
+        return; // bounce takes priority: don't let a lava corner tile kill you on the same tick
       } else if (c === "~" && ty >= Math.trunc(py + this.ph)) {
         if (this.diff.lavaLethal) this.die("Lava!");
         else this.die("Splash! Peaceful lava bounces you back to spawn.", false);

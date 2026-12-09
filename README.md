@@ -31,7 +31,7 @@ python3 mario_terminal.py --selftest
 
 - **6 difficulties**: Peaceful (invincible — lava bounces you back, nothing can kill you), Easy, Medium, Hard, Hardcore (1 life, no checkpoints), Impossible
 - **Map sizes**: Mini (70), Small (100), Medium (150), Large (210), Huge (280), and **Neverending** — an endless procedural world
-- **5 levels**: Green Hills, Sunset Dunes, Midnight Peaks, Ember Wastes, Frostbite Ridge — each with its own theme; beating a level unlocks the next
+- **5 levels**, each with its own map design & theme: Green Hills (rolling hills/meadows), Sunset Dunes (mesas & mover canyons), Midnight Peaks (steep peaks & towers), Ember Wastes (island-hop a lava sea), Frostbite Ridge (sky-platform chains); beating a level unlocks the next
 - Goombas + Koopa/shell kicking, `?`/brick blocks, coins, mushroom power-up (smash bricks when big), springs, spikes, moving & one-way platforms, checkpoints, lava, particles, goal flag
 - Animations: run cycle, jump stretch / landing squash, block bumps, spring squash, lava bubbles, drifting clouds, flag flutter, win confetti
 - **Mobile-friendly**: big on-screen ◀ ▶ and hold-to-jump-higher buttons (multi-touch), portrait-fit view, fullscreen button
